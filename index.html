@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Aqua-X Ultra Racing - Tugas Grafika Komputer</title>
+    <style>
+        /* --- GAYA BASE & UI MINIMALIS MODERN --- */
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0a192f; user-select: none; }
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top:0; left:0; z-index: 1; }
+        
+        #game-ui { position: absolute; width: 100vw; height: 100vh; top:0; left:0; z-index: 10; pointer-events: none; }
+
+        /* Panel Dashboard Atas (Efek Kaca Transparan / Glassmorphism) */
+        #top-dashboard {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            width: 90%; max-width: 500px; background: rgba(10, 25, 47, 0.75);
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 255, 204, 0.3); border-radius: 16px;
+            padding: 15px 25px; color: white; box-sizing: border-box;
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        .stat-box { display: flex; flex-direction: column; align-items: center; }
+        .stat-label { font-size: 10px; color: #8892b0; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 2px; }
+        .stat-number { font-size: 24px; font-weight: 800; color: #00ffcc; text-shadow: 0 0 10px rgba(0,255,204,0.3); }
+        
+        #shield-container { width: 120px; height: 6px; background: #233554; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+        #shield-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #ff0055, #ff5500); transition: width 0.2s; }
+
+        /* Stir Mobil di Kiri Bawah */
+        #steering-wheel {
+            position: absolute; bottom: 40px; left: 40px;
+            width: 110px; height: 110px; border: 6px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            transition: transform 0.1s ease-out;
+        }
+        #steering-wheel::before { content: ''; width: 14px; height: 110px; background: rgba(255,255,255,0.4); position: absolute; }
+        #steering-wheel::after { content: ''; width: 110px; height: 14px; background: rgba(255,255,255,0.4); position: absolute; }
+
+        /* Tombol Navigasi di Kanan Bawah */
+        #controls-container { position: absolute; bottom: 40px; right: 40px; display: flex; gap: 20px; pointer-events: auto; }
+        .nav-btn {
+            width: 75px; height: 75px; background: rgba(233, 241, 250, 0.08);
+            border: 2px solid rgba(0, 255, 204, 0.4); border-radius: 50%;
+            font-size: 24px; color: #00ffcc; cursor: pointer; backdrop-filter: blur(5px);
+            display: flex; justify-content: center; align-items: center; transition: 0.1s;
+            touch-action: manipulation;
+        }
+        .nav-btn:active { background: rgba(0, 255, 204, 0.3); color: white; transform: scale(0.95); box-shadow: 0 0 15px #00ffcc; }
+
+        /* Layar Game Over */
+        #game-over-screen {
+            display: none; position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(10, 25, 47, 0.96); color: #ff0055; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 100; backdrop-filter: blur(10px);
+        }
+        #game-over-screen h1 { font-size: 38px; font-weight: 800; letter-spacing: 2px; margin-bottom: 5px; }
+        #game-over-screen p { color: #8892b0; font-size: 14px; margin-bottom: 25px; }
+        #btn-restart {
+            padding: 12px 45px; font-size: 15px; background: transparent; border: 2px solid #00ffcc;
+            color: #00ffcc; font-weight: bold; border-radius: 30px; cursor: pointer; letter-spacing: 1px;
+            transition: 0.2s; pointer-events: auto; box-shadow: 0 0 15px rgba(0,255,204,0.1);
+        }
+        #btn-restart:hover { background: #00ffcc; color: #0a192f; box-shadow: 0 0 25px #00ffcc; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="game-ui">
+        <div id="top-dashboard">
+            <div class="stat-box">
+                <span class="stat-label">Skor Target</span>
+                <span id="score-val" class="stat-number">0</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Kecepatan</span>
+                <div style="display: flex; align-items: baseline; gap: 2px;">
+                    <span id="speed-val" class="stat-number">120</span>
+                    <span style="font-size: 10px; color: #00ffcc; font-weight: bold;">KM/H</span>
+                </div>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">Kondisi Lambung</span>
+                <div id="shield-container"><div id="shield-bar"></div></div>
+            </div>
+        </div>
+
+        <div id="steering-wheel"></div>
+
+        <div id="controls-container">
+            <button class="nav-btn" id="btn-left">◀</button>
+            <button class="nav-btn" id="btn-right">▶</button>
+        </div>
+    </div>
+
+    <div id="game-over-screen">
+        <h1>SISTEM REKONSILIASI</h1>
+        <p>Kendaraan balap air mengalami kerusakan struktural vital.</p>
+        <button id="btn-restart" onclick="mulaiUlangGame()">RESPAWN KENDARAAN</button>
+    </div>
+
+    <script>
+        // --- 1. INISIALISASI SCENE & PENCAHAYAAN BALAP CERAH ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x4ea8de); // Langit biru cerah tropis
+        scene.fog = new THREE.FogExp2(0x4ea8de, 0.02);
+
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 3.4, 6.8); // Posisi kamera di belakang mobil balap
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        // Sistem Pencahayaan Lingkungan
+        const cahayaSekitar = new THREE.AmbientLight(0xffffff, 0.75);
+        scene.add(cahayaSekitar);
+        
+        const cahayaMatahari = new THREE.DirectionalLight(0xffffff, 1.3);
+        cahayaMatahari.position.set(10, 25, 8);
+        scene.add(cahayaMatahari);
+
+        // Flash Light untuk respons taktil visual saat tabrakan/ambil poin
+        const cahayaKilat = new THREE.PointLight(0x000000, 0, 15);
+        cahayaKilat.position.set(0, 2, 0);
+        scene.add(cahayaKilat);
+
+        // --- 2. PERAKITAN OBJEK UTAMA MANDIRI (Mobil Balap Sport Merah) ---
+        const mobilPemain = new THREE.Group();
+        const rodaAktif = [];
+
+        // Komponen Sasis Dek Bawah (BoxGeometry)
+        const sasis = new THREE.Mesh(
+            new THREE.BoxGeometry(1.55, 0.12, 2.5),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 })
+        );
+        sasis.position.y = 0.25;
+        mobilPemain.add(sasis);
+
+        // Komponen Badan Utama Mengilap (BoxGeometry berskala aerodinamis)
+        const materialBodi = new THREE.MeshStandardMaterial({ color: 0xef233c, metalness: 0.85, roughness: 0.15 });
+        const bodiUtama = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.36, 2.2), materialBodi);
+        bodiUtama.position.set(0, 0.46, 0.05);
+        mobilPemain.add(bodiUtama);
+
+        // Komponen Kaca Kokpit Kabin Melengkung (CylinderGeometry dipotong sudutnya)
+        const kabinKaca = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.45, 0.55, 0.95, 16, 1, false, 0, Math.PI),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.05, transparent: true, opacity: 0.8 })
+        );
+        kabinKaca.rotation.set(-Math.PI/2, 0, Math.PI/2);
+        kabinKaca.position.set(0, 0.7, -0.05);
+        mobilPemain.add(kabinKaca);
+
+        // Komponen Lampu Depan Sipit (ConeGeometry - Rotasi)
+        const geometriLampu = new THREE.ConeGeometry(0.06, 0.22, 8);
+        const materialLampu = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff });
+        const lampuKiri = new THREE.Mesh(geometriLampu, materialLampu); lampuKiri.rotation.x = -Math.PI/2; lampuKiri.position.set(-0.52, 0.44, -1.05);
+        const lampuKanan = lampuKiri.clone(); lampuKanan.position.x = 0.52;
+        mobilPemain.add(lampuKiri, lampuKanan);
+
+        // Komponen Spoiler Sayap Belakang (BoxGeometry Kombinasi)
+        const spoilerAtas = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.32), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+        spoilerAtas.position.set(0, 0.85, 1.05);
+        const kakiKiri = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.08), materialBodi); kakiKiri.position.set(-0.58, 0.68, 1.05);
+        const kakiKanan = kakiKiri.clone(); kakiKanan.position.x = 0.58;
+        mobilPemain.add(spoilerAtas, kakiKiri, kakiKanan);
+
+        // Pembuatan 4 Ban Berbentuk Silinder Nyata (CylinderGeometry - Rotasi)
+        const geometriBan = new THREE.CylinderGeometry(0.3, 0.3, 0.22, 16);
+        const materialBan = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+        
+        // Velg dengan garis neon agar rotasi roda terlihat sangat jelas dan keren
+        const materialVelg = new THREE.MeshStandardMaterial({ color: 0x00ffcc, emissive: 0x005544, metalness: 0.9 });
+        const geometriVelg = new THREE.BoxGeometry(0.08, 0.28, 0.24); // Menggunakan box tipis agar efek putaran roda terlihat dramatis
+
+        const posisiRoda = [
+            [-0.84, 0.3, -0.7], [0.84, 0.3, -0.7], // Sepasang Roda Depan
+            [-0.84, 0.3, 0.7],  [0.84, 0.3, 0.7]   // Sepasang Roda Belakang
+        ];
+
+        posisiRoda.forEach(pos => {
+            const grupRoda = new THREE.Group();
+            const banLuar = new THREE.Mesh(geometriBan, materialBan); banLuar.rotation.z = Math.PI/2;
+            const velgDalam = new THREE.Mesh(geometriVelg, materialVelg);
+            
+            grupRoda.add(banLuar, velgDalam);
+            grupRoda.position.set(pos[0], pos[1], pos[2]);
+            mobilPemain.add(grupRoda);
+            rodaAktif.push(grupRoda);
+        });
+
+        scene.add(mobilPemain);
+
+        // --- 3. SISTEM PARTIKEL PERCIKAN AIR LAUT (WATER SPLASH EFFECT) ---
+        const cacahPartikel = 20;
+        const geometriPartikel = new THREE.BufferGeometry();
+        const arrayPosisiPartikel = new Float32Array(cacahPartikel * 3);
+
+        for(let i=0; i<cacahPartikel; i++) {
+            arrayPosisiPartikel[i*3] = 0;
+            arrayPosisiPartikel[i*3+1] = 0.05;
+            arrayPosisiPartikel[i*3+2] = 0;
+        }
+        geometriPartikel.setAttribute('position', new THREE.BufferAttribute(arrayPosisiPartikel, 3));
+        const partikelAir = new THREE.Points(geometriPartikel, new THREE.PointsMaterial({
+            color: 0xffffff, size: 0.1, transparent: true, opacity: 0.6
+        }));
+        scene.add(partikelAir);
+
+        // --- 4. PEMBUATAN SIRKUIT LINTASAN AIR LAUT ---
+        const grupSirkuit = new THREE.Group();
+        const lebarJalan = 8;
+
+        // Hamparan Permukaan Air Laut (PlaneGeometry)
+        const alasAir = new THREE.Mesh(
+            new THREE.PlaneGeometry(150, 150),
+            new THREE.MeshStandardMaterial({ color: 0x0077b6, roughness: 0.2, metalness: 0.2 }) // Biru Samudra
+        );
+        alasAir.rotation.x = -Math.PI / 2;
+        scene.add(alasAir);
+
+        // Marka Garis Grid Jalanan Putih
+        const gridAwal = new THREE.GridHelper(60, 15, 0xffffff, 0xffffff); gridAwal.position.y = 0.02;
+        const gridLoop = gridAwal.clone(); gridLoop.position.z = -60;
+        grupSirkuit.add(gridAwal, gridLoop);
+
+        // Pagar Pembatas Merah Putih Sirkuit (BoxGeometry)
+        const geometriPagar = new THREE.BoxGeometry(0.15, 0.3, 60);
+        const materialPagar = new THREE.MeshStandardMaterial({ color: 0xf25c54 }); 
+        const pagarKiri1 = new THREE.Mesh(geometriPagar, materialPagar); pagarKiri1.position.set(-lebarJalan/2, 0.15, 0);
+        const pagarKanan1 = new THREE.Mesh(geometriPagar, materialPagar); pagarKanan1.position.set(lebarJalan/2, 0.15, 0);
+        const pagarKiri2 = pagarKiri1.clone(); pagarKiri2.position.z = -60;
+        const pagarKanan2 = pagarKanan1.clone(); pagarKanan2.position.z = -60;
+        grupSirkuit.add(pagarKiri1, pagarKanan1, pagarKiri2, pagarKanan2);
+
+        scene.add(grupSirkuit);
+
+        // --- 5. LINTASAN TARGET CINCIN EMAS & BALOK BARRIER ---
+        const objekCincin = new THREE.Mesh(
+            new THREE.TorusGeometry(1.3, 0.1, 8, 24),
+            new THREE.MeshStandardMaterial({ color: 0xffb703, metalness: 0.9, roughness: 0.1 })
+        );
+        scene.add(objekCincin);
+
+        const objekBalok = new THREE.Mesh(
+            new THREE.BoxGeometry(1.3, 1.0, 1.3),
+            new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 })
+        );
+        scene.add(objekBalok);
+
+        // --- 6. VARIABEL STATE DRIVER & SISTEM AKTIVITAS GAME ---
+        let skor = 0; let nyawa = 100; let isGameOver = false;
+        let lajuTranslasi = 0.42; 
+        let indikatorSpeedKMH = 120; // FIXED: Perbaikan spasi typo nama variabel
+
+        let belokKiri = false; let belokKanan = false;
+        let lerpKameraZ = 0; let targetKameraZ = 0;
+        let derajatStirUI = 0;
+
+        function relokasiObjek(obj, targetZ) {
+            obj.position.x = (Math.random() - 0.5) * (lebarJalan - 2.5);
+            obj.position.y = obj === objekCincin ? 1.35 : 0.5; 
+            obj.position.z = targetZ;
+        }
+        relokasiObjek(objekCincin, -55);
+        relokasiObjek(objekBalok, -85);
+
+        // Sistem Efek Suara Sintetis (Web Audio API internal)
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        function bunyikanSuara(frekuensi, tipe, durasi, volume) {
+            if(audioContext.state === 'suspended') audioContext.resume();
+            const oscillator = audioContext.createOscillator(); const gainNode = audioContext.createGain();
+            oscillator.type = tipe; oscillator.frequency.value = frekuensi;
+            oscillator.connect(gainNode); gainNode.connect(audioContext.destination);
+            oscillator.start(); gainNode.gain.setValueAtTime(volume, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + durasi);
+            oscillator.stop(audioContext.currentTime + durasi);
+        }
+
+        // --- 7. IMPLEMENTASI INTERAKSI MULTI-PLATFORM (3 JENIS WAJIB KETENTUAN B) ---
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') belokKiri = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') belokKanan = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') belokKiri = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') belokKanan = false;
+        });
+
+        document.getElementById('btn-left').addEventListener('pointerdown', () => belokKiri = true);
+        document.getElementById('btn-left').addEventListener('pointerup', () => belokKiri = false);
+        document.getElementById('btn-right').addEventListener('pointerdown', () => belokKanan = true);
+        document.getElementById('btn-right').addEventListener('pointerup', () => belokKanan = false);
+
+        const raycaster = new THREE.Raycaster(); const koordinatMouse = new THREE.Vector2();
+        window.addEventListener('click', (e) => {
+            koordinatMouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            koordinatMouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(koordinatMouse, camera);
+            if (raycaster.intersectObject(objekCincin).length > 0 && !isGameOver) {
+                skor += 2; document.getElementById('score-val').innerText = skor;
+                bunyikanSuara(800, 'sine', 0.1, 0.25);
+                relokasiObjek(objekCincin, -55);
+            }
+        });
+
+        // --- 8. ENGINE LOOP UTAMA ANIMASI & MANIPULASI TRANSFORMASI (KETENTUAN A) ---
+        function animate() {
+            if (isGameOver) return;
+            requestAnimationFrame(animate);
+
+            if (cahayaKilat.intensity > 0) cahayaKilat.intensity -= 0.1;
+
+            const batasSisi = (lebarJalan / 2) - 0.85;
+            if (belokKiri && mobilPemain.position.x > -batasSisi) {
+                mobilPemain.position.x -= 0.18; 
+                if (mobilPemain.rotation.z < 0.22) mobilPemain.rotation.z += 0.04; 
+                targetKameraZ = 0.05;
+                if(derajatStirUI > -55) derajatStirUI -= 8; 
+            } else if (belokKanan && mobilPemain.position.x < batasSisi) {
+                mobilPemain.position.x += 0.18; 
+                if (mobilPemain.rotation.z > -0.22) mobilPemain.rotation.z -= 0.04; 
+                targetKameraZ = -0.05;
+                if(derajatStirUI < 55) derajatStirUI += 8; 
+            } else {
+                mobilPemain.rotation.z *= 0.82; 
+                targetKameraZ = 0;
+                derajatStirUI *= 0.8; 
+            }
+
+            // Memutar roda aktif di sumbu roda lokal
+            rodaAktif.forEach(roda => {
+                roda.rotation.x += lajuTranslasi * 0.75;
+            });
+
+            document.getElementById('steering-wheel').style.transform = `rotate(${derajatStirUI}deg)`;
+
+            lerpKameraZ += (targetKameraZ - lerpKameraZ) * 0.1;
+            camera.rotation.z = lerpKameraZ;
+            camera.position.x = mobilPemain.position.x * 0.35; 
+
+            objekCincin.rotation.y += 0.04;
+
+            let variasiKecepatan = indikatorSpeedKMH + Math.floor(Math.sin(Date.now() * 0.012) * 2);
+            document.getElementById('speed-val').innerText = variasiKecepatan;
+
+            const dataPosisiPartikel = partikelAir.geometry.attributes.position.array;
+            for(let i=0; i<cacahPartikel; i++) {
+                dataPosisiPartikel[i*3+2] += lajuTranslasi; 
+                dataPosisiPartikel[i*3+1] += (Math.random() - 0.5) * 0.02; 
+                
+                if(dataPosisiPartikel[i*3+2] > 4) { 
+                    dataPosisiPartikel[i*3] = mobilPemain.position.x + (Math.random() - 0.5) * 1.5;
+                    dataPosisiPartikel[i*3+1] = 0.05;
+                    dataPosisiPartikel[i*3+2] = mobilPemain.position.z + 1.2;
+                }
+            }
+            partikelAir.geometry.attributes.position.needsUpdate = true;
+
+            grupSirkuit.children.forEach(mesh => {
+                mesh.position.z += lajuTranslasi;
+                if (mesh.position.z >= 60) mesh.position.z = 0; 
+            });
+
+            objekCincin.position.z += lajuTranslasi;
+            objekBalok.position.z += lajuTranslasi;
+
+            if (objekCincin.position.z > 6) relokasiObjek(objekCincin, -55);
+            if (objekBalok.position.z > 6) relokasiObjek(objekBalok, -55);
+
+            if (mobilPemain.position.distanceTo(objekCincin.position) < 1.5) {
+                skor += 1; document.getElementById('score-val').innerText = skor;
+                bunyikanSuara(523.25, 'triangle', 0.12, 0.3); 
+                relokasiObjek(objekCincin, -55);
+                if(skor % 5 === 0) { 
+                    lajuTranslasi += 0.04; indikatorSpeedKMH += 15; 
+                }
+            }
+
+            if (mobilPemain.position.distanceTo(objekBalok.position) < 1.35) {
+                nyawa -= 34; document.getElementById('shield-bar').style.width = Math.max(0, nyawa) + '%';
+                bunyikanSuara(120, 'sawtooth', 0.4, 0.4); 
+                relokasiObjek(objekBalok, -65);
+
+                if (nyawa <= 0) {
+                    isGameOver = true;
+                    document.getElementById('game-over-screen').style.display = 'flex';
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function mulaiUlangGame() {
+            skor = 0; nyawa = 100; lajuTranslasi = 0.42; indikatorSpeedKMH = 120; isGameOver = false;
+            document.getElementById('score-val').innerText = skor;
+            document.getElementById('shield-bar').style.width = '100%';
+            document.getElementById('game-over-screen').style.display = 'none';
+            mobilPemain.position.set(0, 0, 0);
+            relokasiObjek(objekCincin, -55); relokasiObjek(objekBalok, -85);
+            animate();
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
